@@ -1,0 +1,9 @@
+micronaut:
+  metrics:
+    enabled: false
+    export:
+      newrelic:
+        enabled: false
+
+dynamodb:
+  endpoint: ${DYNAMODB_ENDPOINT:`http://localhost:4566`}

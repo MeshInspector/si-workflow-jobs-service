@@ -1,0 +1,15 @@
+common: &default_settings
+  distributed_tracing:
+    enabled: false
+  application_logging:
+    enabled: true
+    forwarding:
+      enabled: true
+      context_data:
+        enabled: true
+        # include: user.uid,trace.id,span.id,service.name,service.version,environment,platform
+        # exclude: ''
+prod:
+  <<: *default_settings
+dev:
+  <<: *default_settings

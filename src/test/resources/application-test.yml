@@ -1,0 +1,56 @@
+micronaut:
+  application:
+    name: workflow-jobs-service-test
+  security:
+    enabled: true
+  metrics:
+    enabled: false
+    export:
+      newrelic:
+        enabled: false
+
+logger:
+  levels:
+    io.micronaut.http.client: DEBUG
+    io.micronaut.http.server: DEBUG
+    io.smileinspector.workflowjobs: DEBUG
+    org.testcontainers: INFO
+
+aws:
+  region: us-east-1
+  access-key: test
+  secret-key: test
+
+dynamodb:
+  endpoint: ${DYNAMODB_ENDPOINT:`http://localhost:4566`}
+  jobs-table-name: ${DYNAMODB_JOBS_TABLE_NAME:`workflow-jobs-test`}
+  idempotency-table-name: ${DYNAMODB_IDEMPOTENCY_TABLE_NAME:`workflow-jobs-idempotency-test`}
+  job-files-table-name: ${DYNAMODB_JOB_FILES_TABLE_NAME:`workflow-job-files-test`}
+
+ml:
+  registry:
+    segmentation-parameter-name: /services/ml-ios-segmentation/MODELS_REGISTRY
+    articulation-parameter-name: /services/ml-ios-articulation/MODELS_REGISTRY
+  geom-lambda-name: dental-geometry-ml-test
+
+cloud-si:
+  lambda-name: cloud-example-site
+  token-ttl-seconds: 1800
+
+internal-api:
+  key-parameter-name: /services/workflow-jobs-service/INTERNAL_API_KEY
+
+token-service:
+  issuer-lambda-name: service-token-issuer-test
+
+dentalmesh:
+  poll-interval: 1h
+  max-requests-per-second: 1000
+  copy-timeout: 0s
+  copy-attempts: 2
+  not-found-grace: 0s
+  resubmit-after: 0s
+  copier-lambda-name: dentalmesh-result-copier-test
+
+app:
+  callback-base-url: http://localhost:8080

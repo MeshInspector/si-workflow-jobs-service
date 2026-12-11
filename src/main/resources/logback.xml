@@ -1,0 +1,54 @@
+<configuration>
+    <property name="SERVICE_NAME" value="${SERVICE_NAME:-workflow-jobs-api}"/>
+    <property name="SERVICE_VERSION" value="${SERVICE_VERSION:-unknown}"/>
+    <property name="ENVIRONMENT" value="${ENVIRONMENT:-dev}"/>
+    <property name="PLATFORM" value="${PLATFORM:-server}"/>
+    <property name="HOST" value="${HOST_INSTANCE_ID}"/>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+            <providers>
+                <timestamp>
+                    <fieldName>timestamp</fieldName>
+                    <pattern>yyyy-MM-dd'T'HH:mm:ss.SSSZ</pattern>
+                </timestamp>
+
+                <message>
+                    <fieldName>message</fieldName>
+                </message>
+
+                <logLevel>
+                    <fieldName>log.level</fieldName>
+                </logLevel>
+
+                <loggerName>
+                    <fieldName>logger</fieldName>
+                </loggerName>
+
+                <threadName>
+                    <fieldName>thread</fieldName>
+                </threadName>
+
+                <stackTrace>
+                    <fieldName>error.stack</fieldName>
+                </stackTrace>
+
+                <mdc>
+                    <includeMdcKey>trace.id</includeMdcKey>
+                    <includeMdcKey>span.id</includeMdcKey>
+                    <includeMdcKey>user.uid</includeMdcKey>
+                    <includeMdcKey>environment</includeMdcKey>
+                    <includeMdcKey>service.version</includeMdcKey>
+                    <includeMdcKey>service.name</includeMdcKey>
+                    <includeMdcKey>host</includeMdcKey>
+                </mdc>
+            </providers>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+
+    <logger name="io.netty" level="INFO"/>
+</configuration>

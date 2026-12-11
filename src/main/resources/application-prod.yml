@@ -1,0 +1,4 @@
+logger:
+  levels:
+    ROOT: INFO
+    io.micronaut.security: WARN

@@ -1,0 +1,190 @@
+logger:
+  levels:
+    io.micronaut.security: INFO
+
+micronaut:
+  application:
+    name: workflow-jobs-service
+  server:
+    # API Gateway HTTP API limit is 10 MB, so a bigger value has no effect behind the gateway
+    max-request-size: 10MB
+    default-content-type: application/json
+    cors:
+      enabled: true
+      configurations:
+        web:
+          allowed-origins:
+            - https://local.portal.io:3000
+            - https://localhost:3000
+            - https://smileinspector.local:4443
+          allowed-methods: [ GET, POST, PUT, PATCH, DELETE, OPTIONS ]
+          allowed-headers: [ Authorization, Content-Type, X-Requested-With, Accept, Origin, Idempotency-Key ]
+          exposed-headers: [ X-Request-Id, Idempotent-Replayed ]
+          max-age: 3600
+  metrics:
+    enabled: true
+    export:
+      newrelic:
+        enabled: true # Needed for custom metrics
+        apiKey: ${NEW_RELIC_LICENSE_KEY:}
+        serviceName: ${NEW_RELIC_APP_NAME:workflow-jobs-api}
+        step: PT1M
+    binders: # Agent will send these metrics
+      jvm:
+        enabled: false
+      web:
+        enabled: false
+      uptime:
+        enabled: false
+      processor:
+        enabled: false
+      files:
+        enabled: false
+      logback:
+        enabled: false
+  router:
+    static-resources:
+      workflow-jobs-docs-public-res:
+        paths: classpath:META-INF/swagger/views/swagger-ui/res
+        mapping: /workflow-jobs-docs/public/res/**
+      workflow-jobs-docs-public-spec:
+        paths: classpath:META-INF/swagger
+        mapping: /workflow-jobs-docs/public/swagger/**
+      workflow-jobs-docs-public:
+        paths: classpath:META-INF/swagger/views/swagger-ui/public
+        mapping: /workflow-jobs-docs/public/**
+      workflow-jobs-docs-private-res:
+        paths: classpath:META-INF/swagger/views/swagger-ui/res
+        mapping: /workflow-jobs-docs/private/res/**
+      workflow-jobs-docs-private-spec:
+        paths: classpath:META-INF/swagger
+        mapping: /workflow-jobs-docs/private/swagger/**
+      workflow-jobs-docs-private:
+        paths: classpath:META-INF/swagger/views/swagger-ui/private
+        mapping: /workflow-jobs-docs/private/**
+  security:
+    authentication: bearer
+    oauth2:
+      enabled: false
+    endpoints:
+      login:
+        enabled: false
+      logout:
+        enabled: false
+    token:
+      jwt:
+        enabled: false # JWT is checked on API Gateway, and we use custom public tokens
+    intercept-url-map:
+      - access: isAnonymous()
+        pattern: /workflow-jobs-docs/**
+      - access: isAnonymous()
+        pattern: /status
+      - access: isAnonymous()
+        pattern: /v1/segmentation/*/callback
+      - access: isAnonymous()
+        pattern: /v1/segmentation/models/*
+      - access: isAnonymous()
+        pattern: /v1/segmentation/*/output/presigned-urls
+      - access:
+          - allow_ai_segmentation
+          - root_admin
+        pattern: /v1/segmentation/**
+  http:
+    services:
+      users-api:
+        urls:
+          - ${API_BASE_URL:`http://127.0.0.1:8000`}
+        connect-timeout: 5s
+        read-timeout: 10s
+        connect-ttl: 50s
+        connection-pool-idle-timeout: 30s
+        pool:
+          enabled: true
+      cms-api:
+        urls:
+          - ${API_BASE_URL:`http://127.0.0.1:8000`}
+        connect-timeout: 5s
+        read-timeout: 10s
+        connect-ttl: 50s
+        connection-pool-idle-timeout: 30s
+        pool:
+          enabled: true
+      dentalmesh:
+        urls:
+          - ${DENTALMESH_BASE_URL:`https://test-api.dentalmeshai.com`}
+        connect-timeout: 5s
+        read-timeout: 10s
+      # DentalMesh downloads the archive before it answers a submit.
+      dentalmesh-submit:
+        urls:
+          - ${DENTALMESH_BASE_URL:`https://test-api.dentalmeshai.com`}
+        connect-timeout: 5s
+        read-timeout: 2m
+  serde:
+    serialization:
+      inclusion: ALWAYS
+    deserialization:
+      ignore-unknown: true
+
+aws:
+  region: ${AWS_REGION:us-east-1}
+
+dynamodb:
+  jobs-table-name: ${DYNAMODB_JOBS_TABLE_NAME:workflow-jobs}
+  idempotency-table-name: ${DYNAMODB_IDEMPOTENCY_TABLE_NAME:workflow-jobs-idempotency}
+  job-files-table-name: ${DYNAMODB_JOB_FILES_TABLE_NAME:workflow-job-files}
+
+ml:
+  registry:
+    segmentation-parameter-name: ${SEGMENTATION_MODELS_REGISTRY_PARAM:/services/ml-ios-segmentation/MODELS_REGISTRY}
+    articulation-parameter-name: ${ARTICULATION_MODELS_REGISTRY_PARAM:/services/ml-ios-articulation/MODELS_REGISTRY}
+    cache-ttl-seconds: 300
+    refresh-retry-seconds: 30
+  geom-lambda-name: ${GEOM_LAMBDA_NAME:dental-geometry-ml-dev}
+
+cloud-si:
+  lambda-name: ${CLOUD_SI_LAMBDA_NAME:cloud-smileinspector-dev}
+  # at most 3600
+  token-ttl-seconds: ${CLOUD_SI_TOKEN_TTL_SECONDS:1800}
+
+lambda:
+  api-call-timeout-seconds: 25
+
+token-service:
+  issuer-lambda-name: ${TOKEN_ISSUER_LAMBDA_NAME:service-token-issuer-dev}
+
+dentalmesh:
+  token-parameter-name: ${DENTALMESH_TOKEN_PARAM:/services/workflow-jobs-service/DENTALMESH_TOKEN}
+  token-cache-ttl-seconds: 300
+  poll-interval: 30s
+  max-requests-per-second: 5
+  copy-timeout: 30m
+  copy-attempts: 3
+  not-found-grace: 10m
+  # Longer than one submit can take: the dentalmesh-submit read timeout plus getting the archive URL.
+  resubmit-after: 3m
+  copier-lambda-name: ${DENTALMESH_COPIER_LAMBDA_NAME:dentalmesh-result-copier-dev}
+
+jobs:
+  # A job nobody started by then is failed: its inputs were most likely never uploaded.
+  created-timeout: 24h
+  # A worker runs at most 15 minutes and Lambda retries it twice, so a Started job still silent by then is lost.
+  started-timeout: 1h
+
+internal-api:
+  key-parameter-name: ${INTERNAL_API_KEY_PARAM:/services/workflow-jobs-service/INTERNAL_API_KEY}
+  key-cache-ttl-seconds: 300
+
+idempotency:
+  # How long a stored answer is replayed.
+  answer-ttl-hours: 24
+  # How long one request may hold the key
+  claim-lease-seconds: 120
+
+app:
+  callback-base-url: ${CALLBACK_BASE_URL:`http://127.0.0.1:8080`}
+  metadata:
+    service-name: ${NEW_RELIC_APP_NAME:workflow-jobs-api}
+    service-version: "1.0.0"
+    environment: ${ENVIRONMENT:local}
+    host: ${HOST_INSTANCE_ID:unknown-host}

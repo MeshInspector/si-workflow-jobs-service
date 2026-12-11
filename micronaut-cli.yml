@@ -1,0 +1,6 @@
+applicationType: default
+defaultPackage: io.smileinspector.workflowjobs
+testFramework: kotest
+sourceLanguage: kotlin
+buildTool: gradle_kotlin
+features: [ annotation-api, app-name, aws-sdk-v2, discovery-core, github-workflow-ci, gradle, http-client, kotest, kotlin, kotlin-application, kotlin-extension-functions, ksp, logback, micrometer, micronaut-aot, micronaut-build, micronaut-http-validation, netty-server, openapi, openapi-explorer, properties, readme, security, security-annotations, security-jwt, serialization-jackson, shade, static-resources, validation ]

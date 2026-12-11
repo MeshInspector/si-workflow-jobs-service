@@ -1,0 +1,10 @@
+{
+  "type": "module",
+  "name": "job-failure-reporter",
+  "version": "1.0.0",
+  "description": "Reports a job whose worker Lambda died without calling back as Failed",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {}
+}

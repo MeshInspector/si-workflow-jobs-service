@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Workflow Jobs Service API (Private)</title>
+    <link rel="stylesheet" type="text/css" href="/workflow-jobs-docs/private/res/swagger-ui.css" >
+    <link rel="stylesheet" type="text/css" href="/workflow-jobs-docs/private/res/flattop.css" />
+    <link rel="icon" type="image/png" href="/workflow-jobs-docs/private/res/favicon-32x32.png" sizes="32x32" />
+    <link rel="icon" type="image/png" href="/workflow-jobs-docs/private/res/favicon-16x16.png" sizes="16x16" />
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="/workflow-jobs-docs/private/res/swagger-ui-bundle.js"> </script>
+<script src="/workflow-jobs-docs/private/res/swagger-ui-standalone-preset.js"> </script>
+<script>
+    window.onload = function() {
+        window.ui = SwaggerUIBundle({
+            url: "/workflow-jobs-docs/private/swagger/workflow-jobs-api-private.yml",
+            dom_id: '#swagger-ui',
+            deepLinking: true,
+            presets: [
+                SwaggerUIBundle.presets.apis
+            ],
+            plugins: [
+                SwaggerUIBundle.plugins.DownloadUrl
+            ],
+            persistAuthorization: true,
+            tagsSorter: "alpha",
+            validatorUrl: null
+        })
+    }
+</script>
+</body>
+</html>

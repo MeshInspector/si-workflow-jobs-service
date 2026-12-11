@@ -1,0 +1,10 @@
+{
+  "type": "module",
+  "name": "dentalmesh-copier",
+  "version": "1.0.0",
+  "description": "Copies a finished DentalMesh CBCT result into the job's CMS case",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {}
+}

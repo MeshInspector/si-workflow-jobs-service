@@ -1,0 +1,14 @@
+.git
+.github
+.gradle
+.idea
+.kotlin
+.vscode
+aws-lambda-test
+build
+docs
+terraform
+terraform-dynamodb
+*.md
+*.http
+build*.sh
