@@ -543,3 +543,7 @@ CORS origins live under `micronaut.server.cors.configurations.web` in `applicati
 
 Kotlin 2.1.10, Java 21, Micronaut 4.10.14, KSP, Kotest 5 + MockK + Testcontainers. DynamoDB via the AWS
 SDK v2 enhanced async client, S3 for artifacts. Runs behind an API Gateway HTTP API.
+
+# License
+
+The source code in this repository is licensed under the GNU General Public License v3.0 only (`GPL-3.0-only`). The full text is in [LICENSE](LICENSE).
