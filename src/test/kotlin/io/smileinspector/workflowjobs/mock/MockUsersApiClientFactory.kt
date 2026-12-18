@@ -32,6 +32,9 @@ const val TEST_CBCT_TOKEN = "test-cbct-token"
 /** `allow_ai_cbct_segmentation` only, so a job on a case must answer 403. */
 const val TEST_CBCT_TOKEN_WITHOUT_CASES = "test-cbct-token-without-cases"
 
+/** `allow_ai_final_position` plus case read and write. */
+const val TEST_FINAL_POSITION_TOKEN = "test-final-position-token"
+
 /** `root_admin` only: it reaches cases and jobs of every account. */
 const val TEST_ROOT_TOKEN = "test-root-token"
 
@@ -58,6 +61,11 @@ private val PERMISSIONS_BY_TOKEN = mapOf(
         Permission.CMS_CASES_WRITE
     ),
     TEST_CBCT_TOKEN_WITHOUT_CASES to listOf(Permission.ALLOW_AI_CBCT_SEGMENTATION),
+    TEST_FINAL_POSITION_TOKEN to listOf(
+        Permission.ALLOW_AI_FINAL_POSITION,
+        Permission.CMS_CASES_READ,
+        Permission.CMS_CASES_WRITE
+    ),
     TEST_ROOT_TOKEN to listOf(Permission.ROOT_ADMIN),
     TEST_TOKEN_WITHOUT_PERMISSION to listOf(Permission.ACCOUNT_ADMIN)
 )

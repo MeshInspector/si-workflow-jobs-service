@@ -138,6 +138,7 @@ ml:
   registry:
     segmentation-parameter-name: ${SEGMENTATION_MODELS_REGISTRY_PARAM:/services/ml-ios-segmentation/MODELS_REGISTRY}
     articulation-parameter-name: ${ARTICULATION_MODELS_REGISTRY_PARAM:/services/ml-ios-articulation/MODELS_REGISTRY}
+    final-position-parameter-name: ${FINAL_POSITION_MODELS_REGISTRY_PARAM:/services/ml-tooth-positioning/MODELS_REGISTRY}
     cache-ttl-seconds: 300
     refresh-retry-seconds: 30
   geom-lambda-name: ${GEOM_LAMBDA_NAME:dental-geometry-ml-dev}

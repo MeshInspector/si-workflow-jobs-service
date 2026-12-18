@@ -31,6 +31,7 @@ ml:
   registry:
     segmentation-parameter-name: /services/ml-ios-segmentation/MODELS_REGISTRY
     articulation-parameter-name: /services/ml-ios-articulation/MODELS_REGISTRY
+    final-position-parameter-name: /services/ml-tooth-positioning/MODELS_REGISTRY
   geom-lambda-name: dental-geometry-ml-test
 
 cloud-si:
