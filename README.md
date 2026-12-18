@@ -1,7 +1,7 @@
 # workflow-jobs-service
 
-One API in front of every asynchronous SI ML job — segmentation, articulation and CBCT
-segmentation — plus the registry of models those jobs pick from. All job types share a
+One API in front of every asynchronous SI ML job — segmentation, articulation, CBCT
+segmentation and final position — plus the registry of models those jobs pick from. All job types share a
 lifecycle: one DynamoDB record, files in one CMS case, one set of status transitions. A new type is a
 `JobType` value and a handler, not a new service.
 
@@ -18,7 +18,9 @@ lifecycle: one DynamoDB record, files in one CMS case, one set of status transit
 | `GET /v1/<type>?caseCode=&status=`: the jobs of a case     | done    |
 | `GET /v1/workflow-jobs`: jobs of every type, for the portal | done    |
 | timeout of stuck jobs                                      | done    |
-| tooth positioning, final position, cancellation            | not yet |
+| final position: create / start / poll / callback, worker   | done    |
+| `GET /v1/final-position/models` and its direct invocation  | done    |
+| tooth positioning, cancellation                            | not yet |
 
 ## The flow
 
@@ -64,7 +66,7 @@ GET  /v1/segmentation?caseCode=&status=  -> 200 [ { id, status, ... } ]   — st
   no longer read): a running job is polled often, and each signing is a CMS call.
 - A `Completed` callback first marks the uploads complete in CMS, since the case shows a file only after
   that. The job then waits in `poller-index` (`pollerName = charge`) until the poller records the job
-  type's CMS metered action on its case — `AI_SEGMENTATION`, `AI_ARTICULATION`, `AI_CBCT_SEGMENTATION` —
+  type's CMS metered action on its case — `AI_SEGMENTATION`, `AI_ARTICULATION`, `AI_CBCT_SEGMENTATION`, `AI_FINAL_POSITION` —
   which charges it through billing-service. A billing outage, or a case locked by another user (423,
   metered actions take no `ignoreLock`), is retried on the next poll; CMS answers 502 when billing refuses
   the charge, no credits included, which is logged and not retried. A `Failed` job is not charged. The
@@ -274,6 +276,36 @@ started again, so "try again" always means a new job:
 | `Segmentation finished without a result`                         | DentalMesh reported success with no link                                                         | new job; ours to look at                       |
 | `Result copy did not finish after <n> attempts`                  | the result could not be copied into the case                                                     | new job; ours to look at                       |
 
+### Final position
+
+The same calls under `/v1/final-position`, behind `allow_ai_final_position`. The work is done by the
+[final position worker](#final-position-worker-contract), which runs an `ml-tooth-positioning` model:
+
+```
+POST /v1/final-position              -> 201 { id, files[{id, name, uploadUrl}] }
+     { caseCode, files:[{path | name}], referenceId? }         exactly one .zip, in the case or uploaded
+
+POST /v1/final-position/{id}/start   -> 200, no body
+     { modelId?, lockedTeeth?, metadata? }                     — body optional
+
+GET  /v1/final-position/{id}         -> the shared job shape; output is output.json
+GET  /v1/final-position?caseCode=&status=
+```
+
+- **The input is the ZIP the client builds**: `bases.json` and one `Crown_<tooth>.xyz` of 1024 points per
+  tooth, at most 2 MB. Anything but one `.zip` is 400 at create; what is inside is checked by the model,
+  and a ZIP it refuses fails the job with the model's own `ClientInputError`.
+- `modelId` is a `GET /v1/final-position/models` id and defaults to the one marked `default`; any other id,
+  a segmentation one included, is 400 and the job stays `Created`. The id run is recorded in
+  `meta.finalPositionModelId`.
+- `lockedTeeth` — tooth numbers, as in the ZIP, that must stay where they are. The model checks them.
+- Output is `output.json` under `final-position/<job id>/result/`, and it **is** the answer: the model's
+  reply unchanged — `model_id`, `adapter`, `output_rotation_mode` (`matrix`) and `teeth`, a MeshLib
+  transform per tooth.
+- **It is paid for once `Completed`**: the poller records `AI_FINAL_POSITION` on the case.
+- **`GET /v1/final-position/models`** lists the `ml-tooth-positioning` registry, and
+  `POST /v1/final-position/models/{modelId}` invokes one model directly, as for the other job types.
+
 ## Geom Lambda contract
 
 `start` invokes it asynchronously (`InvocationType=Event`):
@@ -370,6 +402,41 @@ Lambda's `functionError` stays null. The envelope is the only signal:
 A real `functionError` — raised, timed out, out of memory — is also 502. So is an answer that is not a
 JSON object.
 
+## Final position worker contract
+
+`final-position-worker/` — plain Node, no dependencies, `node --test` there. A final position start invokes
+it asynchronously with the geom envelope:
+
+```json
+{
+  "job_uid": "...",
+  "case_id": "...",
+  "job_type": "final_position",
+  "callback_url": ".../v1/final-position/<job_uid>/callback",
+  "output_presigned_urls_url": ".../v1/final-position/<job_uid>/output/presigned-urls",
+  "input_files": [{ "download_url": "https://...", "path": "..." }],
+  "models": { "final_position": { "model_id": "...", "function_name": "..." } },
+  "locked_teeth": [4, 18],
+  "metadata": { }
+}
+```
+
+`locked_teeth` and `metadata` are left out when the caller sent none. The worker downloads the ZIP, invokes
+`function_name` synchronously with `{ zip_bytes_b64, model_version, metadata, locked_teeth }` —
+`model_version` is the model id, and `metadata` is the caller's with the worker's own `model_id` and
+`case_id` over it — then reserves `output.json`, uploads the model's reply to it and calls back
+`Completed`. It calls back `Failed` with:
+
+| `error.type`              | When                                           |
+|---------------------------|------------------------------------------------|
+| `ClientInputError`        | the ZIP is over 2 MB, or the model refused it   |
+| `InputDownloadError`      | the ZIP link answered 4xx (not 429)            |
+| `ModelAnswerError`        | the model replied without `teeth`              |
+| the model's own `type`    | any other error envelope the model replied with |
+
+Anything else is thrown: the Lambda runs with no retries, since its download link would be stale by then,
+and its on-failure destination is `job-failure-reporter`, which calls back `Failed` with `WorkerDied`.
+
 ## Notable decisions
 
 **Storage.** Job files live in their own table keyed by `jobUid` + `uid`. `uid` is a UUIDv7, so the sort
@@ -427,12 +494,13 @@ writes per call and hand workers 409 and 422 to handle.
 
 **Model registry — one per publishing repository.** Each ML repository owns an SSM parameter
 of its own: `ml-ios-segmentation` publishes `/services/ml-ios-segmentation/MODELS_REGISTRY` and
-`ml-ios-articulation` publishes `/services/ml-ios-articulation/MODELS_REGISTRY`, both written by that
+`ml-ios-articulation` publishes `/services/ml-ios-articulation/MODELS_REGISTRY` and `ml-tooth-positioning`
+publishes `/services/ml-tooth-positioning/MODELS_REGISTRY` (`type: final_position`), each written by that
 repository's own `terraform apply` from its `models.yaml`. `ModelRegistryFactory` builds one
 `ModelRegistryService` per parameter, each cached for 5 minutes on its own, so an unreadable
 articulation parameter cannot take segmentation down with it.
 
-A model `type` (`occlusal`, `cylindrical`, `articulation`) belongs to exactly one registry, and that
+A model `type` (`occlusal`, `cylindrical`, `articulation`, `final_position`) belongs to exactly one registry, and that
 is how `ModelResolver` knows which registry to resolve against. An occlusal id passed as
 `articulationModelId` is therefore a 400 rather than a model of the wrong type handed to the worker.
 
@@ -449,6 +517,8 @@ resolves to the first entry and logs a warning.
 named no model, because "no default declared" and "cannot read the registry" must not look the same.
 So `ml-ios-articulation` has to be applied in an environment before this service is deployed there, or
 every articulation start answers 503. Segmentation is unaffected: the two registries fail separately.
+The same holds for `ml-tooth-positioning` and final position: its registry must declare `type` before
+this service reads it, or every final position start and model list answers 503.
 
 ## Adding a job type
 
@@ -469,14 +539,15 @@ every articulation start answers 503. Segmentation is unaffected: the two regist
 Client endpoints take a Bearer JWT. The signature is checked by the API Gateway lambda authorizer; this
 service only exchanges the token for permissions via the Users API. Each job type has a permission of
 its own: `/v1/segmentation` needs `allow_ai_segmentation`, `/v1/articulation` needs
-`allow_ai_articulation`, and `root_admin` opens either. The one crossing point is
+`allow_ai_articulation`, `/v1/final-position` needs `allow_ai_final_position`, and `root_admin` opens
+any of them. The one crossing point is
 `GET /v1/segmentation/models`, readable with either — an articulation job names an occlusal model of
 its own. Running one is not: the invocation next to it stays behind `allow_ai_segmentation`. That
 crossing is now a convenience rather than the only way in, since `GET /v1/articulation/models` lists
 the occlusal models too. It crosses nothing in the other direction: a segmentation token neither reads
 nor invokes `/v1/articulation/models`. `/status` and `/workflow-jobs-docs/**` are anonymous.
 
-Six endpoints are service-to-service and use a shared secret in `X-Authorization` — the callback and
+These endpoints are service-to-service and use a shared secret in `X-Authorization` — the callback and
 the output-URL reservation, one pair per job type:
 
 - `POST /v1/segmentation/{jobUid}/callback`
@@ -485,6 +556,8 @@ the output-URL reservation, one pair per job type:
 - `POST /v1/articulation/{jobUid}/output/presigned-urls`
 - `POST /v1/cbct-segmentation/{jobUid}/callback`
 - `POST /v1/cbct-segmentation/{jobUid}/output/presigned-urls`
+- `POST /v1/final-position/{jobUid}/callback`
+- `POST /v1/final-position/{jobUid}/output/presigned-urls`
 
 Their API Gateway routes carry no authorizer, so the key is the only gate. `InternalApiKeyFilter` checks
 it for every route whose controller is `@InternalApi` — by the route the router matched, not by a path
@@ -498,7 +571,8 @@ otherwise the failure is loud: geom gets 401 from the authorizer instead of reac
 
 Everything under `/v1/segmentation/models` — the registry and the direct invocation next to it —
 takes the JWT and `allow_ai_segmentation`, and `/v1/articulation/models` the same with
-`allow_ai_articulation`: geom invokes models by function name, so no worker needs those routes.
+`allow_ai_articulation`, and `/v1/final-position/models` with `allow_ai_final_position`: geom and the final
+position worker invoke models by function name, so no worker needs those routes.
 
 `PermissionsResponseDto` mirrors the Users API including its billing block, though nothing branches on
 it: the Users API already strips billable permissions when the plan cannot pay. Statuses are `String`,
@@ -530,7 +604,9 @@ not enums — a new value must not turn every request here into a 401.
 | `CALLBACK_BASE_URL`               | base URL the geom Lambda calls back on                               | `http://127.0.0.1:8080`                              |
 | `SEGMENTATION_MODELS_REGISTRY_PARAM` | SSM parameter with the segmentation registry                     | `/services/ml-ios-segmentation/MODELS_REGISTRY`    |
 | `ARTICULATION_MODELS_REGISTRY_PARAM` | SSM parameter with the articulation registry                     | `/services/ml-ios-articulation/MODELS_REGISTRY`    |
+| `FINAL_POSITION_MODELS_REGISTRY_PARAM` | SSM parameter with the final position registry                 | `/services/ml-tooth-positioning/MODELS_REGISTRY`   |
 | `GEOM_LAMBDA_NAME`                | Lambda driving segmentation, named by the `dental-geometry-ml` stack | `dental-geometry-ml-dev`                             |
+| `FINAL_POSITION_WORKER_LAMBDA_NAME` | Lambda running a final position job                              | `final-position-worker-dev`                          |
 | `DENTALMESH_BASE_URL`             | DentalMesh API                                                       | `https://test-api.dentalmeshai.com`                  |
 | `DENTALMESH_TOKEN_PARAM`          | SSM `SecureString` with the DentalMesh API key                       | `/services/workflow-jobs-service/DENTALMESH_TOKEN` |
 | `DENTALMESH_COPIER_LAMBDA_NAME`   | Lambda copying a CBCT result into its case                           | `dentalmesh-result-copier-dev`                       |
