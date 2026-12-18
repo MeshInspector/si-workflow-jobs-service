@@ -118,6 +118,14 @@ class FinalPositionJobsControllerTest(
             created.files.map { it.name to it.uploadUrl } shouldContainExactly listOf("case.zip" to caseFileUrl(path))
         }
 
+        "keeps the caller's reference on the input" {
+            val created = createJob(
+                request(listOf(CreateFinalPositionRequestDto.FileDto(ZIP_IN_CASE, referenceId = "zip-1")))
+            ).body()
+
+            readJob(created.id).body().input.single().referenceId shouldBe "zip-1"
+        }
+
         "takes exactly one zip, whatever the case of its extension" {
             val zip = CreateFinalPositionRequestDto.FileDto(ZIP_IN_CASE)
             status { createJob(request(listOf(zip, CreateFinalPositionRequestDto.FileDto("other.zip")))) } shouldBe

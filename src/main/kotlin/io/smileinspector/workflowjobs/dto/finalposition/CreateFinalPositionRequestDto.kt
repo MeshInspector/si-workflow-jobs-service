@@ -61,7 +61,11 @@ data class CreateFinalPositionRequestDto(
                 "in the case. Either this or `path`.",
             example = "case.zip"
         )
-        val name: String? = null
+        val name: String? = null,
+
+        @field:Size(max = MAX_REFERENCE_ID_LENGTH)
+        @field:Schema(description = "The caller's own id for this file, echoed back on the job's input")
+        val referenceId: String? = null
     ) {
         @get:AssertTrue(message = "a file must have either a path or a name, not both")
         @get:JsonIgnore

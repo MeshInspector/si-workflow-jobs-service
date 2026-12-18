@@ -37,7 +37,7 @@ open class FinalPositionJobService(
         )
         val file = request.files.single()
         val path = file.path ?: workflowJobService.uploadedInputPath(job, file.name!!)
-        val zip = JobFile.create(job.uid, accountUid, JobFileKind.INPUT, path = path)
+        val zip = JobFile.create(job.uid, accountUid, JobFileKind.INPUT, path = path, referenceId = file.referenceId)
 
         return workflowJobService.create(job, request.caseCode, listOf(zip), bearerToken)
     }

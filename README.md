@@ -431,11 +431,13 @@ it asynchronously with the geom envelope:
 |---------------------------|------------------------------------------------|
 | `ClientInputError`        | the ZIP is over 2 MB, or the model refused it   |
 | `InputDownloadError`      | the ZIP link answered 4xx (not 429)            |
+| `ModelUnavailable`        | the model could not be invoked, or failed outright |
 | `ModelAnswerError`        | the model replied without `teeth`              |
 | the model's own `type`    | any other error envelope the model replied with |
 
-Anything else is thrown: the Lambda runs with no retries, since its download link would be stale by then,
-and its on-failure destination is `job-failure-reporter`, which calls back `Failed` with `WorkerDied`.
+The model is invoked once, with no SDK retries: a retry is a second cold start. Anything else is thrown:
+the Lambda runs with no retries either, since its download link would be stale by then, and its
+on-failure destination is `job-failure-reporter`, which calls back `Failed` with `WorkerDied`.
 
 ## Notable decisions
 

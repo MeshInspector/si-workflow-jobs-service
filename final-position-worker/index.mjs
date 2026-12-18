@@ -6,6 +6,9 @@ const OUTPUT_FILE = "output.json";
 const SERVICE_ATTEMPTS = 3;
 const SERVICE_RETRY_DELAY_MS = 1000;
 
+// A retried invoke is a second cold start, and two of them do not fit the worker's timeout.
+export const MODEL_CLIENT_OPTIONS = { maxAttempts: 1 };
+
 class JobFailure extends Error {
   constructor(type, message) {
     super(message);
@@ -25,7 +28,7 @@ async function readApiKey(name) {
 
 async function invokeModel(functionName, payload) {
   const { LambdaClient, InvokeCommand } = await import("@aws-sdk/client-lambda");
-  const answer = await new LambdaClient({}).send(
+  const answer = await new LambdaClient(MODEL_CLIENT_OPTIONS).send(
     new InvokeCommand({ FunctionName: functionName, Payload: Buffer.from(JSON.stringify(payload)) })
   );
   const text = Buffer.from(answer.Payload ?? []).toString();
@@ -36,7 +39,13 @@ async function invokeModel(functionName, payload) {
 export async function run(event, key, invoke) {
   try {
     const zip = await download(event.input_files[0].download_url);
-    const answer = await invoke(event.models.final_position.function_name, modelRequest(event, zip));
+    const functionName = event.models.final_position.function_name;
+    let answer;
+    try {
+      answer = await invoke(functionName, modelRequest(event, zip));
+    } catch (error) {
+      throw new JobFailure("ModelUnavailable", `invoking '${functionName}' failed: ${error.message}`);
+    }
     if (answer?.error) {
       throw new JobFailure(answer.error.type ?? "ModelError", answer.error.message ?? JSON.stringify(answer.error));
     }

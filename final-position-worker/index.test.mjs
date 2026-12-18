@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, beforeEach, test } from "node:test";
-import { run } from "./index.mjs";
+import { MODEL_CLIENT_OPTIONS, run } from "./index.mjs";
 
 const KEY = "test-internal-api-key";
 const MODEL = "ml-tooth-positioning-test-pnnext_v15_v2_aws-lambda";
@@ -160,6 +160,23 @@ test("reports the model's own error", async () => {
 
   assert.deepEqual(uploads, {});
   assert.deepEqual(callbacks, [{ status: "Failed", error: { type: "ClientInputError", message: "bad zip" } }]);
+});
+
+test("reports a model that could not be invoked as ModelUnavailable", async () => {
+  const unavailable = async () => {
+    throw new Error("Lambda is initializing your function");
+  };
+
+  await run(event(), KEY, unavailable);
+
+  assert.deepEqual(uploads, {});
+  assert.equal(callbacks[0].status, "Failed");
+  assert.equal(callbacks[0].error.type, "ModelUnavailable");
+  assert.match(callbacks[0].error.message, /initializing/);
+});
+
+test("invokes the model once: a retry would be a second cold start", () => {
+  assert.equal(MODEL_CLIENT_OPTIONS.maxAttempts, 1);
 });
 
 test("fails an answer without teeth", async () => {
