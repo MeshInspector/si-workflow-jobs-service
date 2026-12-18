@@ -9,6 +9,7 @@ import io.smileinspector.workflowjobs.exception.ModelNotFoundException
 import io.smileinspector.workflowjobs.exception.RegistryUnavailableException
 import io.smileinspector.workflowjobs.model.RegisteredModel
 import io.smileinspector.workflowjobs.service.ARTICULATION_REGISTRY
+import io.smileinspector.workflowjobs.service.FINAL_POSITION_REGISTRY
 import io.smileinspector.workflowjobs.service.ModelRegistryService
 import io.smileinspector.workflowjobs.service.SEGMENTATION_REGISTRY
 import jakarta.inject.Named
@@ -54,6 +55,26 @@ val TEST_ARTICULATION_MODELS = listOf(
     )
 )
 
+val TEST_FINAL_POSITION_MODELS = listOf(
+    RegisteredModel(
+        modelId = "pnnext_v2_aws",
+        type = "final_position",
+        name = "PNPP v2",
+        description = "Kept for rollback.",
+        deprecated = true,
+        default = false,
+        lambdaFunctionName = "ml-tooth-positioning-test-pnnext_v2_aws-lambda"
+    ),
+    RegisteredModel(
+        modelId = "pnnext_v15_v2_aws",
+        type = "final_position",
+        name = "PNPP v15.2",
+        description = "Tooth positioning with mirror augmentation.",
+        default = true,
+        lambdaFunctionName = "ml-tooth-positioning-test-pnnext_v15_v2_aws-lambda"
+    )
+)
+
 @Factory
 class MockModelRegistryFactory {
 
@@ -66,6 +87,11 @@ class MockModelRegistryFactory {
     @Named(ARTICULATION_REGISTRY)
     @Replaces(bean = ModelRegistryService::class, factory = ModelRegistryFactory::class, named = ARTICULATION_REGISTRY)
     fun mockArticulationRegistry(): ModelRegistryService = registryOf(TEST_ARTICULATION_MODELS)
+
+    @Singleton
+    @Named(FINAL_POSITION_REGISTRY)
+    @Replaces(bean = ModelRegistryService::class, factory = ModelRegistryFactory::class, named = FINAL_POSITION_REGISTRY)
+    fun mockFinalPositionRegistry(): ModelRegistryService = registryOf(TEST_FINAL_POSITION_MODELS)
 
     private fun registryOf(models: List<RegisteredModel>) = mockk<ModelRegistryService> {
         coEvery { listModels() } returns models

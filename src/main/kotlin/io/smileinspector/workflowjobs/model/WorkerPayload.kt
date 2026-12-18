@@ -7,6 +7,7 @@ import io.micronaut.serde.config.naming.SnakeCaseStrategy
 const val WORKER_JOB_TYPE_SEGMENTATION = "segmentation"
 const val WORKER_JOB_TYPE_ARTICULATION = "articulation"
 const val WORKER_JOB_TYPE_MODEL_PREPARATION = "model-preparation"
+const val WORKER_JOB_TYPE_FINAL_POSITION = "final_position"
 
 @Serdeable(naming = SnakeCaseStrategy::class)
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -20,7 +21,8 @@ data class WorkerPayload(
     val models: Map<String, WorkerModelRef>,
     /** The caller's `metadata`, passed to the worker's task.json; null if the caller sent none */
     val metadata: Map<String, Any?>? = null,
-    val serviceToken: String? = null
+    val serviceToken: String? = null,
+    val lockedTeeth: List<Int>? = null
 )
 
 @Serdeable(naming = SnakeCaseStrategy::class)

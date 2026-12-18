@@ -26,6 +26,12 @@ const val TEST_MODEL_CLIENT_ERROR_MESSAGE = "image_png_b64: 'image_png_b64' is a
 /** Like a real model answer: nested fields this service has no type for. */
 const val TEST_MODEL_OK_RESPONSE = """{"schema_version":1,"prediction":{"instances":[]}}"""
 
+/** A tooth positioning model answer, shortened to one tooth. */
+const val TEST_FINAL_POSITION_RESPONSE = """{"model_id":"pnnext_v15_v2_aws","adapter":"pnnext_v15_v2_aws",""" +
+    """"output_rotation_mode":"matrix","teeth":{"08":{"Name":"MeshLib Transform","UniformScale":true,""" +
+    """"XF":{"A":{"rowX":{"x":1.0,"y":0.0,"z":0.0},"rowY":{"x":0.0,"y":1.0,"z":0.0},""" +
+    """"rowZ":{"x":0.0,"y":0.0,"z":1.0}},"b":{"x":-2.1,"y":-0.7,"z":2.2}}}}}"""
+
 private const val CLIENT_ERROR_RESPONSE =
     """{"error":{"type":"ClientInputError","message":"$TEST_MODEL_CLIENT_ERROR_MESSAGE"}}"""
 
@@ -47,6 +53,7 @@ class MockLambdaInvokerFactory {
                 payload.contains(FORCE_SERVER_ERROR) -> SERVER_ERROR_RESPONSE
                 payload.contains(FORCE_ARRAY_ANSWER) -> """[{"instances":[]}]"""
                 payload.contains(FORCE_EMPTY_ANSWER) -> ""
+                firstArg<String>().startsWith("ml-tooth-positioning-") -> TEST_FINAL_POSITION_RESPONSE
                 else -> TEST_MODEL_OK_RESPONSE
             }
         }

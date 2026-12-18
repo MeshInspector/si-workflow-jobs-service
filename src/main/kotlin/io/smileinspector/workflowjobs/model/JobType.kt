@@ -17,9 +17,12 @@ enum class JobType(
 
     MODEL_PREPARATION(
         "MODEL_PREPARATION", "model-preparation", Permission.ALLOW_MODEL_PREPARATION, "MODEL_PREPARATION"
-    )
+    ),
+
+    FINAL_POSITION("FINAL_POSITION", "final-position", Permission.ALLOW_AI_FINAL_POSITION, "AI_FINAL_POSITION")
 }
 
 const val MODEL_TYPE_OCCLUSAL = "occlusal"
 const val MODEL_TYPE_CYLINDRICAL = "cylindrical"
 const val MODEL_TYPE_ARTICULATION = "articulation"
+const val MODEL_TYPE_FINAL_POSITION = "final_position"

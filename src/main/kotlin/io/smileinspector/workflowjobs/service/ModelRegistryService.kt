@@ -18,6 +18,7 @@ private val logger = KotlinLogging.logger {}
 
 const val SEGMENTATION_REGISTRY = "segmentation"
 const val ARTICULATION_REGISTRY = "articulation"
+const val FINAL_POSITION_REGISTRY = "final-position"
 
 open class ModelRegistryService(
     private val ssmAsyncClient: SsmAsyncClient,

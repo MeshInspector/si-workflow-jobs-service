@@ -6,6 +6,7 @@ object Permission {
     const val ALLOW_AI_SEGMENTATION = "allow_ai_segmentation"
     const val ALLOW_AI_ARTICULATION = "allow_ai_articulation"
     const val ALLOW_AI_CBCT_SEGMENTATION = "allow_ai_cbct_segmentation"
+    const val ALLOW_AI_FINAL_POSITION = "allow_ai_final_position"
     const val CMS_CASES_READ = "cms_cases_read"
     const val CMS_CASES_WRITE = "cms_cases_write"
     const val VIEW_ALL_ACCOUNT_CASES = "view_all_account_cases"
