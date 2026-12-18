@@ -36,10 +36,6 @@ async function invokeModel(functionName, payload) {
 export async function run(event, key, invoke) {
   try {
     const zip = await download(event.input_files[0].download_url);
-    if (zip.length > MAX_ZIP_BYTES) {
-      throw new JobFailure("ClientInputError", `the ZIP is ${zip.length} bytes, at most ${MAX_ZIP_BYTES} are allowed`);
-    }
-
     const answer = await invoke(event.models.final_position.function_name, modelRequest(event, zip));
     if (answer?.error) {
       throw new JobFailure(answer.error.type ?? "ModelError", answer.error.message ?? JSON.stringify(answer.error));
@@ -80,7 +76,24 @@ async function download(url) {
     const permanent = response.status >= 400 && response.status < 500 && response.status !== 429;
     throw permanent ? new JobFailure("InputDownloadError", message) : new Error(message);
   }
-  return Buffer.from(await response.arrayBuffer());
+
+  const tooLarge = (size) =>
+    new JobFailure("ClientInputError", `the ZIP is at least ${size} bytes, at most ${MAX_ZIP_BYTES} are allowed`);
+  const declared = Number(response.headers.get("content-length"));
+  if (declared > MAX_ZIP_BYTES) {
+    await response.body?.cancel();
+    throw tooLarge(declared);
+  }
+
+  // Counted while read, so a body bigger than it declared is never held whole; leaving the loop cancels it.
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > MAX_ZIP_BYTES) throw tooLarge(size);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 async function callService(url, key, body) {

@@ -12,6 +12,7 @@ let uploads;
 let callbacks;
 let callbackFailures;
 let base;
+const openResponses = [];
 
 const server = http.createServer((request, response) => {
   const chunks = [];
@@ -24,6 +25,15 @@ const server = http.createServer((request, response) => {
       response.writeHead(200).end(ZIP);
     } else if (pathname === "/big") {
       response.writeHead(200).end(Buffer.alloc(2 * 1024 * 1024 + 1));
+    } else if (pathname === "/chunked") {
+      response.writeHead(200);
+      for (let i = 0; i < 3; i++) response.write(Buffer.alloc(1024 * 1024));
+      response.end();
+    } else if (pathname === "/huge") {
+      // Promises a gigabyte and sends a few bytes, so only a worker that reads the header finishes.
+      response.writeHead(200, { "Content-Length": String(1024 ** 3) });
+      response.write("PK");
+      openResponses.push(response);
     } else if (pathname === "/gone") {
       response.writeHead(404).end();
     } else if (pathname === "/busy") {
@@ -74,7 +84,10 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 
-after(() => server.close());
+after(() => {
+  openResponses.forEach((response) => response.destroy());
+  server.close();
+});
 
 beforeEach(() => {
   uploads = {};
@@ -120,6 +133,25 @@ test("fails a ZIP over 2 MB without running the model", async () => {
   assert.equal(model.calls.length, 0);
   assert.deepEqual(uploads, {});
   assert.equal(callbacks[0].status, "Failed");
+  assert.equal(callbacks[0].error.type, "ClientInputError");
+});
+
+test("refuses a ZIP whose declared size is over 2 MB without reading it", { timeout: 5000 }, async () => {
+  const model = modelAnswering(ANSWER);
+
+  await run(event("/huge"), KEY, model.invoke);
+
+  assert.equal(model.calls.length, 0);
+  assert.equal(callbacks[0].status, "Failed");
+  assert.equal(callbacks[0].error.type, "ClientInputError");
+});
+
+test("refuses a ZIP sent without a length once it grows over 2 MB", async () => {
+  const model = modelAnswering(ANSWER);
+
+  await run(event("/chunked"), KEY, model.invoke);
+
+  assert.equal(model.calls.length, 0);
   assert.equal(callbacks[0].error.type, "ClientInputError");
 });
 
