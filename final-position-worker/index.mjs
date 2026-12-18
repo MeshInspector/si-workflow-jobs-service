@@ -44,7 +44,8 @@ export async function run(event, key, invoke) {
     try {
       answer = await invoke(functionName, modelRequest(event, zip));
     } catch (error) {
-      throw new JobFailure("ModelUnavailable", `invoking '${functionName}' failed: ${error.message}`);
+      console.error(`Invoking ${functionName} for job ${event.job_uid} failed: ${error.message}`);
+      throw new JobFailure("ModelUnavailable", "the final position model could not be run, try again later");
     }
     if (answer?.error) {
       throw new JobFailure(answer.error.type ?? "ModelError", answer.error.message ?? JSON.stringify(answer.error));

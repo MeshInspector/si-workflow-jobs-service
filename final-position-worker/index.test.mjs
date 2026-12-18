@@ -162,9 +162,9 @@ test("reports the model's own error", async () => {
   assert.deepEqual(callbacks, [{ status: "Failed", error: { type: "ClientInputError", message: "bad zip" } }]);
 });
 
-test("reports a model that could not be invoked as ModelUnavailable", async () => {
+test("reports a model that could not be invoked as ModelUnavailable, naming nothing internal", async () => {
   const unavailable = async () => {
-    throw new Error("Lambda is initializing your function");
+    throw new Error("User: arn:aws:sts::123456789012:assumed-role/x is not authorized");
   };
 
   await run(event(), KEY, unavailable);
@@ -172,7 +172,7 @@ test("reports a model that could not be invoked as ModelUnavailable", async () =
   assert.deepEqual(uploads, {});
   assert.equal(callbacks[0].status, "Failed");
   assert.equal(callbacks[0].error.type, "ModelUnavailable");
-  assert.match(callbacks[0].error.message, /initializing/);
+  assert.doesNotMatch(callbacks[0].error.message, /arn:|123456789012|ml-tooth-positioning/);
 });
 
 test("invokes the model once: a retry would be a second cold start", () => {
