@@ -1,0 +1,10 @@
+{
+  "type": "module",
+  "name": "final-position-worker",
+  "version": "1.0.0",
+  "description": "Runs a final position model on a job's ZIP and writes its answer into the job's CMS case",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {}
+}
