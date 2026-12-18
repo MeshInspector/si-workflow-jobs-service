@@ -121,6 +121,19 @@ class WorkerPayloadTest(private val objectMapper: ObjectMapper) : StringSpec() {
                 """"big":9007199254740993,"nested":{"a":[1,null]},"empty":{}}"""
         }
 
+        "sends locked_teeth only when a final position start named them" {
+            val base = payload(
+                jobType = WORKER_JOB_TYPE_FINAL_POSITION,
+                route = "final-position",
+                inputFiles = listOf(WorkerInputFile("https://s3/zip")),
+                models = emptyMap()
+            )
+
+            objectMapper.writeValueAsString(base) shouldNotContain "locked_teeth"
+            objectMapper.writeValueAsString(base.copy(lockedTeeth = listOf(4, 18))) shouldContain
+                """"locked_teeth":[4,18]"""
+        }
+
         "keeps each articulation input with its jaw and its direction" {
             val json = objectMapper.writeValueAsString(
                 payload(
