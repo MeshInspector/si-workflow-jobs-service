@@ -22,7 +22,9 @@ data class WorkerPayload(
     /** The caller's `metadata`, passed to the worker's task.json; null if the caller sent none */
     val metadata: Map<String, Any?>? = null,
     val serviceToken: String? = null,
-    val lockedTeeth: List<Int>? = null
+    val lockedTeeth: List<Int>? = null,
+    val stopAfter: WorkflowStep? = null,
+    val steps: List<WorkflowStep>? = null
 )
 
 @Serdeable(naming = SnakeCaseStrategy::class)
