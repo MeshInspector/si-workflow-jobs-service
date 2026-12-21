@@ -2,6 +2,7 @@ package io.smileinspector.workflowjobs.dto.modelpreparation
 
 import io.micronaut.core.annotation.Introspected
 import io.micronaut.serde.annotation.Serdeable
+import io.smileinspector.workflowjobs.model.WorkflowStep
 import io.swagger.v3.oas.annotations.media.Schema
 
 @Serdeable
@@ -15,5 +16,20 @@ data class StartModelPreparationRequestDto(
             "a field SmileInspector does not read is listed under `unknown_fields` of the job's `output.json`.",
         example = """{"caseName": "demo", "config": {"technical.GlobalOcclusalDirection": [0, 1, 0]}}"""
     )
-    val metadata: Map<String, Any?>? = null
+    val metadata: Map<String, Any?>? = null,
+
+    @field:Schema(
+        description = "Optional. The last workflow step SmileInspector runs: the last of `steps` when they are " +
+            "given, else `MatchTeeth`. Without `steps` the run takes the account's " +
+            "`technical.Workflow.FastForward.Enabled` list up to this step; with them it must be one of them.",
+        example = "FinalPos"
+    )
+    val stopAfter: WorkflowStep? = null,
+
+    @field:Schema(
+        description = "Optional. The only workflow steps SmileInspector runs, instead of the account's list. " +
+            "Their order does not matter: a run takes them in the order of this enum. A step left out is not run.",
+        example = """["Segmentation", "MatchTeeth", "FinalPos"]"""
+    )
+    val steps: List<WorkflowStep>? = null
 )

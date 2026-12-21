@@ -20,6 +20,9 @@ private val logger = KotlinLogging.logger {}
 
 private const val IDEMPOTENCY_RETRY_AFTER_SECONDS = "1"
 
+// For an enum field serde names the values it takes; the rest of its message is internal
+private val ENUM_VALUE_ERROR = Regex("""Expected one of \[[^\]]*] but was '[^']*'""")
+
 @Controller
 open class GlobalExceptionHandler {
 
@@ -77,7 +80,12 @@ open class GlobalExceptionHandler {
     fun handleConversionError(
         request: HttpRequest<*>,
         exception: ConversionErrorException
-    ): HttpResponse<ErrorResponseDto> = error(request, HttpStatus.BAD_REQUEST, "Error parsing the request")
+    ): HttpResponse<ErrorResponseDto> = error(
+        request,
+        HttpStatus.BAD_REQUEST,
+        ENUM_VALUE_ERROR.find(exception.message.orEmpty())?.let { "Error parsing the request: ${it.value}" }
+            ?: "Error parsing the request"
+    )
 
     @Error(exception = NotFoundException::class, global = true)
     fun handleNotFound(

@@ -9,9 +9,12 @@ import io.smileinspector.workflowjobs.entity.JobFile
 import io.smileinspector.workflowjobs.entity.WorkflowJob
 import io.smileinspector.workflowjobs.model.JobFileKind
 import io.smileinspector.workflowjobs.model.JobType
+import io.smileinspector.workflowjobs.model.META_STEPS
+import io.smileinspector.workflowjobs.model.META_STOP_AFTER
 import io.smileinspector.workflowjobs.model.WORKER_JOB_TYPE_MODEL_PREPARATION
 import io.smileinspector.workflowjobs.model.WorkerInputFile
 import io.smileinspector.workflowjobs.model.WorkerPayload
+import io.smileinspector.workflowjobs.model.WorkflowStep
 import jakarta.inject.Singleton
 
 @Singleton
@@ -50,6 +53,10 @@ open class ModelPreparationJobService(
     }
 
     open suspend fun start(accountUid: String, jobUid: String, request: StartModelPreparationRequestDto) {
+        val steps = request.steps?.let(::orderedSteps)
+        val stopAfter = request.stopAfter ?: steps?.last() ?: WorkflowStep.MatchTeeth
+        require(steps == null || stopAfter in steps) { "stopAfter $stopAfter is not one of steps" }
+
         workflowJobService.startJob(accountUid, jobUid, JobType.MODEL_PREPARATION, request) { job, inputs ->
             val urls = workflowJobService.inputUrls(job, inputs)
 
@@ -67,9 +74,23 @@ open class ModelPreparationJobService(
                     models = emptyMap(),
                     metadata = request.metadata,
                     // SmileInspector opens its workflow steps by the user's permissions (workflow_*): it gets them all
-                    serviceToken = serviceTokenIssuer.tokenFor(job, userSecurityContext.permissions(), tokenTtlSeconds)
-                )
+                    serviceToken = serviceTokenIssuer.tokenFor(job, userSecurityContext.permissions(), tokenTtlSeconds),
+                    stopAfter = stopAfter,
+                    steps = steps
+                ),
+                meta = listOfNotNull(
+                    META_STOP_AFTER to stopAfter.name,
+                    steps?.let { META_STEPS to it.joinToString(",") }
+                ).toMap()
             )
         }
+    }
+
+    private fun orderedSteps(steps: List<WorkflowStep>): List<WorkflowStep> {
+        require(steps.isNotEmpty()) { "steps must name at least one step" }
+        // JSON null gets past the non-null type
+        require(steps.filterNotNull().size == steps.size) { "steps must not hold null" }
+        require(steps.size == steps.toSet().size) { "steps must not repeat a step" }
+        return steps.sorted()
     }
 }

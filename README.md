@@ -306,6 +306,40 @@ GET  /v1/final-position?caseCode=&status=
 - **`GET /v1/final-position/models`** lists the `ml-tooth-positioning` registry, and
   `POST /v1/final-position/models/{modelId}` invokes one model directly, as for the other job types.
 
+### Model preparation
+
+The same calls under `/v1/model-preparation`, behind `allow_model_preparation`. The work is done by
+`cloud-smileinspector`: SmileInspector, run headless on the case, walks its workflow from the two scans and
+saves the case back.
+
+```
+POST /v1/model-preparation              -> 201 { id, files[{id, name, uploadUrl}] }
+     { caseCode, files:[{path | name, role}], referenceId? }   one upper and one lower scan
+
+POST /v1/model-preparation/{id}/start   -> 200, no body
+     { stopAfter?, steps?, metadata? }                         — body optional
+```
+
+Which workflow steps SmileInspector runs. Both fields take the steps it can run by itself: `Segmentation`,
+`Articulation`, `MatchTeeth`, `RealGingiva`, `FinalPos`, `Staging`, `Attachments`.
+
+| Body | Steps run |
+|---|---|
+| neither | the account's `technical.Workflow.FastForward.Enabled` list, up to `MatchTeeth` |
+| `stopAfter` | the account's list, up to `stopAfter` |
+| `steps` | only these, in the order above whatever order they come in, up to the last of them |
+| both | only `steps`, up to `stopAfter`, which must be one of them |
+
+- An unknown step, empty `steps`, a step named twice or a `stopAfter` outside `steps` is 400, and the job stays
+  `Created`. Leaving a step out of `steps` is how a client switches it off - articulation, say.
+- What is run is recorded in `meta.stopAfter` and `meta.steps`, and goes to the worker as `stop_after` and
+  `steps`; the worker sets `steps` as the `Enabled` list of the run.
+- SmileInspector still runs an AI step only for a user allowed it, and a run that cannot reach its last step - a
+  step it needs left out, a step without its permission - fails the job with SmileInspector's reason.
+- `metadata` — case parameters for SmileInspector's task.json (`caseName`, `config`, ...), passed as they are.
+- **It is paid for once `Completed`**: the poller records `MODEL_PREPARATION` on the case. The AI steps
+  SmileInspector runs on the way are jobs of their own and are paid for as such.
+
 ## Geom Lambda contract
 
 `start` invokes it asynchronously (`InvocationType=Event`):
