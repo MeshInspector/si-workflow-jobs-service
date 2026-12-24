@@ -20,7 +20,7 @@ import io.smileinspector.workflowjobs.controller.createJob
 import io.smileinspector.workflowjobs.controller.startJob
 import io.smileinspector.workflowjobs.dto.JobCreatedResponseDto
 import io.smileinspector.workflowjobs.dto.JobResponseDto
-import io.smileinspector.workflowjobs.dto.articulation.CreateArticulationRequestDto
+import io.smileinspector.workflowjobs.dto.modelpreparation.CreateModelPreparationRequestDto
 import io.smileinspector.workflowjobs.dto.modelpreparation.StartModelPreparationRequestDto
 import io.smileinspector.workflowjobs.model.JobType
 import io.smileinspector.workflowjobs.service.AccessControlService
@@ -48,13 +48,13 @@ open class ModelPreparationJobsController(
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
         summary = "Create a model preparation job",
-        description = "Registers a job for the two jaw scans with their roles, the same body as an articulation " +
-            "job; then the client calls start. SmileInspector prepares the model - segmentation, teeth matching, " +
+        description = "Registers a job for a case, which holds the jaw scans; then the client calls start. " +
+            "SmileInspector finds the scans in the case and prepares the model - segmentation, teeth matching, " +
             "gingiva - and the case is charged the MODEL_PREPARATION metered action once the job completes."
     )
     open suspend fun createJob(
         @Header(IDEMPOTENCY_KEY_HEADER) @Nullable idempotencyKey: String?,
-        @Body @Valid request: CreateArticulationRequestDto,
+        @Body @Valid request: CreateModelPreparationRequestDto,
         @Header(HttpHeaders.AUTHORIZATION) bearerToken: String
     ): HttpResponse<JobCreatedResponseDto> {
         val userUid = userSecurityContext.getCurrentUserUid().toString()

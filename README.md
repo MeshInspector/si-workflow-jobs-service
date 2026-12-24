@@ -309,16 +309,20 @@ GET  /v1/final-position?caseCode=&status=
 ### Model preparation
 
 The same calls under `/v1/model-preparation`, behind `allow_model_preparation`. The work is done by
-`cloud-smileinspector`: SmileInspector, run headless on the case, walks its workflow from the two scans and
-saves the case back.
+`cloud-smileinspector`: SmileInspector, run headless on the case, walks its workflow and saves the case back.
 
 ```
-POST /v1/model-preparation              -> 201 { id, files[{id, name, uploadUrl}] }
-     { caseCode, files:[{path | name, role}], referenceId? }   one upper and one lower scan
+POST /v1/model-preparation              -> 201 { id, files: [] }
+     { caseCode, referenceId? }
 
 POST /v1/model-preparation/{id}/start   -> 200, no body
      { stopAfter?, steps?, metadata? }                         — body optional
 ```
+
+The job names no files: SmileInspector opens the case by its code, as Open Case does. A `NEW` case is made of
+the jaw scans it finds in the case by their names (`upper`, `maxilla`, ... / `lower`, `mandible`, ...), so the
+client uploads them to the case first. Any other case is its saved case, continued from the first step with work
+left: a job that stopped after `MatchTeeth` is carried on by a later job with the steps after it.
 
 Which workflow steps SmileInspector runs. Both fields take the steps it can run by itself: `Segmentation`,
 `Articulation`, `MatchTeeth`, `RealGingiva`, `FinalPos`, `Staging`, `Attachments`.
