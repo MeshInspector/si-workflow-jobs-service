@@ -17,11 +17,9 @@ import io.smileinspector.workflowjobs.auth.annotation.PermissionsAllowed
 import io.smileinspector.workflowjobs.auth.context.UserSecurityContext
 import io.smileinspector.workflowjobs.auth.permission.Permission
 import io.smileinspector.workflowjobs.controller.createJob
-import io.smileinspector.workflowjobs.controller.startJob
 import io.smileinspector.workflowjobs.dto.JobCreatedResponseDto
 import io.smileinspector.workflowjobs.dto.JobResponseDto
 import io.smileinspector.workflowjobs.dto.modelpreparation.CreateModelPreparationRequestDto
-import io.smileinspector.workflowjobs.dto.modelpreparation.StartModelPreparationRequestDto
 import io.smileinspector.workflowjobs.model.JobType
 import io.smileinspector.workflowjobs.service.AccessControlService
 import io.smileinspector.workflowjobs.service.IDEMPOTENCY_KEY_HEADER
@@ -47,10 +45,12 @@ open class ModelPreparationJobsController(
     @Post
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
-        summary = "Create a model preparation job",
-        description = "Registers a job for a case, which holds the jaw scans; then the client calls start. " +
-            "SmileInspector finds the scans in the case and prepares the model - segmentation, teeth matching, " +
-            "gingiva - and the case is charged the MODEL_PREPARATION metered action once the job completes."
+        summary = "Create and start a model preparation job",
+        description = "Creates a job for a case, which holds the jaw scans, and starts it at once: the answer is " +
+            "201 with the job id and status Started, and everything that follows comes from " +
+            "`GET /v1/model-preparation/{id}`. SmileInspector finds the scans in the case and runs the workflow " +
+            "steps on it, and the case is charged the MODEL_PREPARATION metered action once the job completes. " +
+            "Send an `Idempotency-Key`: a retry is then answered with the same job instead of a second one."
     )
     open suspend fun createJob(
         @Header(IDEMPOTENCY_KEY_HEADER) @Nullable idempotencyKey: String?,
@@ -63,27 +63,6 @@ open class ModelPreparationJobsController(
         return idempotencyService.createJob(userUid, JobType.MODEL_PREPARATION, idempotencyKey, request) {
             val accountUid = accessControlService.accountForCase(request.caseCode, bearerToken)
             modelPreparationJobService.create(accountUid, userUid, bearerToken, request)
-        }
-    }
-
-    @Post("/{id}/start")
-    @Operation(
-        summary = "Start a model preparation job",
-        description = "Answers 200 with no body - the job is queued, and everything that follows comes from " +
-            "`GET /v1/model-preparation/{id}`. Send an `Idempotency-Key`: a retried start is then replayed " +
-            "instead of refused."
-    )
-    open suspend fun startJob(
-        @PathVariable id: String,
-        @Header(IDEMPOTENCY_KEY_HEADER) @Nullable idempotencyKey: String?,
-        @Body @Nullable request: StartModelPreparationRequestDto?
-    ): HttpResponse<Unit> {
-        val userUid = userSecurityContext.getCurrentUserUid().toString()
-        val body = request ?: StartModelPreparationRequestDto()
-
-        return idempotencyService.startJob(userUid, JobType.MODEL_PREPARATION, id, idempotencyKey, body) {
-            val accountUid = accessControlService.accountForJob(id, JobType.MODEL_PREPARATION)
-            modelPreparationJobService.start(accountUid, id, body)
         }
     }
 

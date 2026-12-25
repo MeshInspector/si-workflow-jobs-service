@@ -4,8 +4,8 @@ import io.micronaut.context.annotation.Property
 import io.smileinspector.workflowjobs.auth.context.UserSecurityContext
 import io.smileinspector.workflowjobs.dto.JobCreatedResponseDto
 import io.smileinspector.workflowjobs.dto.modelpreparation.CreateModelPreparationRequestDto
-import io.smileinspector.workflowjobs.dto.modelpreparation.StartModelPreparationRequestDto
 import io.smileinspector.workflowjobs.entity.WorkflowJob
+import io.smileinspector.workflowjobs.model.JobStatus
 import io.smileinspector.workflowjobs.model.JobType
 import io.smileinspector.workflowjobs.model.META_STEPS
 import io.smileinspector.workflowjobs.model.META_STOP_AFTER
@@ -13,6 +13,7 @@ import io.smileinspector.workflowjobs.model.WORKER_JOB_TYPE_MODEL_PREPARATION
 import io.smileinspector.workflowjobs.model.WorkerPayload
 import io.smileinspector.workflowjobs.model.WorkflowStep
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 @Singleton
 open class ModelPreparationJobService(
@@ -30,22 +31,48 @@ open class ModelPreparationJobService(
         bearerToken: String,
         request: CreateModelPreparationRequestDto
     ): JobCreatedResponseDto {
-        // The job has no files, so nothing else asks CMS whether the caller may use the case
-        cmsCaseService.caseOf(request.caseCode, bearerToken)
-        val job = WorkflowJob.create(
-            accountUid = accountUid,
-            userUid = userUid,
-            jobType = JobType.MODEL_PREPARATION,
-            referenceId = request.referenceId
-        )
-        return workflowJobService.create(job, request.caseCode, emptyList(), bearerToken)
-    }
-
-    open suspend fun start(accountUid: String, jobUid: String, request: StartModelPreparationRequestDto) {
         val steps = request.steps?.let(::orderedSteps)
         val stopAfter = request.stopAfter ?: steps?.last() ?: WorkflowStep.MatchTeeth
         require(steps == null || stopAfter in steps) { "stopAfter $stopAfter is not one of steps" }
+        // The job has no files, so nothing else asks CMS whether the caller may use the case
+        cmsCaseService.caseOf(request.caseCode, bearerToken)
 
+        val created = workflowJobService.create(
+            WorkflowJob.create(
+                accountUid = accountUid,
+                userUid = userUid,
+                jobType = JobType.MODEL_PREPARATION,
+                referenceId = request.referenceId
+            ),
+            request.caseCode,
+            emptyList(),
+            bearerToken
+        )
+
+        try {
+            start(accountUid, created.id, request, steps, stopAfter)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            // No start endpoint can retry it, so it must not sit in Created until the timeout
+            runCatching {
+                workflowJobService.fail(
+                    workflowJobService.requireJob(created.id, JobType.MODEL_PREPARATION),
+                    "The job could not be started"
+                )
+            }
+            throw exception
+        }
+        return created.copy(status = JobStatus.STARTED.value)
+    }
+
+    private suspend fun start(
+        accountUid: String,
+        jobUid: String,
+        request: CreateModelPreparationRequestDto,
+        steps: List<WorkflowStep>?,
+        stopAfter: WorkflowStep
+    ) {
         workflowJobService.startJob(accountUid, jobUid, JobType.MODEL_PREPARATION, request) { job, _ ->
             workflowJobService.lambdaDispatch(
                 functionName = functionName,

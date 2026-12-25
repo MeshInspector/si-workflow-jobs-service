@@ -23,7 +23,7 @@ import io.smileinspector.workflowjobs.client.dto.MeteredActionRequestDto
 import io.smileinspector.workflowjobs.dto.JobCallbackDto
 import io.smileinspector.workflowjobs.dto.JobCreatedResponseDto
 import io.smileinspector.workflowjobs.dto.modelpreparation.CreateModelPreparationRequestDto
-import io.smileinspector.workflowjobs.dto.modelpreparation.StartModelPreparationRequestDto
+import io.smileinspector.workflowjobs.mock.TEST_ACCOUNT_UID
 import io.smileinspector.workflowjobs.mock.TEST_ARTICULATION_TOKEN
 import io.smileinspector.workflowjobs.mock.TEST_INTERNAL_API_KEY
 import io.smileinspector.workflowjobs.mock.TEST_MODEL_PREPARATION_TOKEN
@@ -31,6 +31,7 @@ import io.smileinspector.workflowjobs.mock.TEST_SERVICE_BEARER
 import io.smileinspector.workflowjobs.mock.TEST_WORKER_TOKEN
 import io.smileinspector.workflowjobs.mock.resetToDefaults
 import io.smileinspector.workflowjobs.model.JobStatus
+import io.smileinspector.workflowjobs.model.JobType
 import io.smileinspector.workflowjobs.model.META_STEPS
 import io.smileinspector.workflowjobs.model.META_STOP_AFTER
 import io.smileinspector.workflowjobs.model.WorkflowStep
@@ -50,17 +51,14 @@ class ModelPreparationJobsControllerTest(
     private val objectMapper: ObjectMapper
 ) : StringSpec() {
 
-    private fun createJob(caseCode: String, token: String = TEST_MODEL_PREPARATION_TOKEN) =
+    private fun createJob(request: CreateModelPreparationRequestDto, token: String = TEST_MODEL_PREPARATION_TOKEN) =
         client.toBlocking().exchange(
-            HttpRequest.POST("/v1/model-preparation", CreateModelPreparationRequestDto(caseCode)).bearerAuth(token),
+            HttpRequest.POST("/v1/model-preparation", request).bearerAuth(token),
             JobCreatedResponseDto::class.java
         ).body()
 
-    private fun startJob(jobId: String, body: StartModelPreparationRequestDto = StartModelPreparationRequestDto()) =
-        client.toBlocking().exchange(
-            HttpRequest.POST("/v1/model-preparation/$jobId/start", body).bearerAuth(TEST_MODEL_PREPARATION_TOKEN),
-            String::class.java
-        )
+    private fun createJob(caseCode: String, token: String = TEST_MODEL_PREPARATION_TOKEN) =
+        createJob(CreateModelPreparationRequestDto(caseCode), token)
 
     private fun callback(jobId: String) = client.toBlocking().exchange(
         HttpRequest.POST("/v1/model-preparation/$jobId/callback", JobCallbackDto("Completed"))
@@ -76,8 +74,28 @@ class ModelPreparationJobsControllerTest(
     }
 
     init {
-        "creates a job of the case alone, with nothing to upload" {
-            createJob("MP-CREATE").files shouldBe emptyList()
+        "creates and starts a job of the case alone, with nothing to upload" {
+            val created = createJob("MP-CREATE")
+
+            created.files shouldBe emptyList()
+            created.status shouldBe JobStatus.STARTED.value
+            workflowJobRepository.findOneByUid(created.id).shouldNotBeNull().status shouldBe JobStatus.STARTED
+        }
+
+        "fails the job at once when cloud-smileinspector cannot be invoked" {
+            coEvery { lambdaInvoker.invokeAsync(any(), any()) } throws RuntimeException("lambda is down")
+            try {
+                shouldThrow<HttpClientResponseException> { createJob("MP-NO-LAMBDA") }
+                    .status shouldBe HttpStatus.INTERNAL_SERVER_ERROR
+            } finally {
+                coEvery { lambdaInvoker.invokeAsync(any(), any()) } returns Unit
+            }
+
+            val job = workflowJobService
+                .findJobs(TEST_ACCOUNT_UID.toString(), "MP-NO-LAMBDA", JobType.MODEL_PREPARATION, null)
+                .single()
+            job.status shouldBe JobStatus.FAILED.value
+            job.error shouldBe "The job could not be started"
         }
 
         "refuses a job on a case the caller cannot open" {
@@ -91,8 +109,7 @@ class ModelPreparationJobsControllerTest(
         }
 
         "hands the case, the metadata and a worker token with all the caller's permissions to cloud-smileinspector" {
-            val created = createJob("MP-START")
-            startJob(created.id, StartModelPreparationRequestDto(mapOf("caseName" to "demo")))
+            val created = createJob(CreateModelPreparationRequestDto("MP-START", metadata = mapOf("caseName" to "demo")))
 
             val payload = lastPayload()
             payload["job_type"] shouldBe "model-preparation"
@@ -118,18 +135,18 @@ class ModelPreparationJobsControllerTest(
         }
 
         "runs up to the step the caller names and records it in meta" {
-            val created = createJob("MP-STOP-AFTER")
-            startJob(created.id, StartModelPreparationRequestDto(stopAfter = WorkflowStep.FinalPos))
+            val created = createJob(CreateModelPreparationRequestDto("MP-STOP-AFTER", stopAfter = WorkflowStep.FinalPos))
 
             lastPayload()["stop_after"] shouldBe "FinalPos"
             workflowJobRepository.findOneByUid(created.id).shouldNotBeNull().meta[META_STOP_AFTER] shouldBe "FinalPos"
         }
 
         "runs only the steps the caller names, in the order of a run, up to the last of them" {
-            val created = createJob("MP-STEPS")
-            startJob(
-                created.id,
-                StartModelPreparationRequestDto(steps = listOf(WorkflowStep.FinalPos, WorkflowStep.Segmentation))
+            val created = createJob(
+                CreateModelPreparationRequestDto(
+                    "MP-STEPS",
+                    steps = listOf(WorkflowStep.FinalPos, WorkflowStep.Segmentation)
+                )
             )
 
             val payload = lastPayload()
@@ -141,10 +158,9 @@ class ModelPreparationJobsControllerTest(
         }
 
         "stops at stopAfter when it is one of the steps" {
-            val created = createJob("MP-STEPS-STOP")
-            startJob(
-                created.id,
-                StartModelPreparationRequestDto(
+            createJob(
+                CreateModelPreparationRequestDto(
+                    "MP-STEPS-STOP",
                     stopAfter = WorkflowStep.MatchTeeth,
                     steps = listOf(WorkflowStep.Segmentation, WorkflowStep.MatchTeeth, WorkflowStep.FinalPos)
                 )
@@ -154,26 +170,25 @@ class ModelPreparationJobsControllerTest(
         }
 
         "leaves steps out of the worker's event when the caller names none" {
-            val created = createJob("MP-NO-STEPS")
-            startJob(created.id, StartModelPreparationRequestDto(stopAfter = WorkflowStep.FinalPos))
+            createJob(CreateModelPreparationRequestDto("MP-NO-STEPS", stopAfter = WorkflowStep.FinalPos))
 
             lastPayload().containsKey("steps") shouldBe false
         }
 
         listOf(
-            """{"stopAfter":"Export"}""" to "but was 'Export'",
-            """{"steps":["Segmentation","Export"]}""" to "but was 'Export'",
-            """{"steps":[]}""" to "steps must name at least one step",
-            """{"steps":[null,"MatchTeeth"]}""" to "steps must not hold null",
-            """{"steps":["MatchTeeth","MatchTeeth"]}""" to "steps must not repeat a step",
-            """{"stopAfter":"FinalPos","steps":["Segmentation","MatchTeeth"]}""" to "stopAfter FinalPos is not one of steps"
-        ).forEachIndexed { index, (body, message) ->
-            "refuses $body with 400 and leaves the job Created" {
-                val created = createJob("MP-BAD-$index")
+            """"stopAfter":"Export"""" to "but was 'Export'",
+            """"steps":["Segmentation","Export"]""" to "but was 'Export'",
+            """"steps":[]""" to "steps must name at least one step",
+            """"steps":[null,"MatchTeeth"]""" to "steps must not hold null",
+            """"steps":["MatchTeeth","MatchTeeth"]""" to "steps must not repeat a step",
+            """"stopAfter":"FinalPos","steps":["Segmentation","MatchTeeth"]""" to "stopAfter FinalPos is not one of steps"
+        ).forEachIndexed { index, (fields, message) ->
+            "refuses $fields with 400 and creates no job" {
+                val caseCode = "MP-BAD-$index"
 
                 val error = shouldThrow<HttpClientResponseException> {
                     client.toBlocking().exchange(
-                        HttpRequest.POST("/v1/model-preparation/${created.id}/start", body)
+                        HttpRequest.POST("/v1/model-preparation", """{"caseCode":"$caseCode",$fields}""")
                             .contentType(MediaType.APPLICATION_JSON_TYPE)
                             .bearerAuth(TEST_MODEL_PREPARATION_TOKEN),
                         String::class.java
@@ -182,14 +197,14 @@ class ModelPreparationJobsControllerTest(
 
                 error.status shouldBe HttpStatus.BAD_REQUEST
                 error.response.getBody(String::class.java).orElse("") shouldContain message
-                workflowJobRepository.findOneByUid(created.id).shouldNotBeNull().status shouldBe JobStatus.CREATED
-                coVerify(exactly = 0) { lambdaInvoker.invokeAsync(any(), match { it.contains(created.id) }) }
+                workflowJobService.findJobs(TEST_ACCOUNT_UID.toString(), caseCode, JobType.MODEL_PREPARATION, null)
+                    .shouldBe(emptyList())
+                coVerify(exactly = 0) { lambdaInvoker.invokeAsync(any(), match { it.contains(caseCode) }) }
             }
         }
 
         "charges a completed job as the MODEL_PREPARATION metered action" {
             val created = createJob("MP-CHARGE")
-            startJob(created.id)
             callback(created.id)
 
             workflowJobService.charge(workflowJobRepository.findOneByUid(created.id).shouldNotBeNull())

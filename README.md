@@ -308,15 +308,13 @@ GET  /v1/final-position?caseCode=&status=
 
 ### Model preparation
 
-The same calls under `/v1/model-preparation`, behind `allow_model_preparation`. The work is done by
-`cloud-smileinspector`: SmileInspector, run headless on the case, walks its workflow and saves the case back.
+Under `/v1/model-preparation`, behind `allow_model_preparation`. The work is done by `cloud-smileinspector`:
+SmileInspector, run headless on the case, walks its workflow and saves the case back. There is nothing to upload,
+so one call creates the job and starts it; the job is then read and listed like any other.
 
 ```
-POST /v1/model-preparation              -> 201 { id, files: [] }
-     { caseCode, referenceId? }
-
-POST /v1/model-preparation/{id}/start   -> 200, no body
-     { stopAfter?, steps?, metadata? }                         — body optional
+POST /v1/model-preparation   -> 201 { id, files: [], status: "Started" }
+     { caseCode, referenceId?, stopAfter?, steps?, metadata? }
 ```
 
 The job names no files: SmileInspector opens the case by its code, as Open Case does. A `NEW` case is made of
@@ -334,8 +332,10 @@ Which workflow steps SmileInspector runs. Both fields take the steps it can run 
 | `steps` | only these, in the order above whatever order they come in, up to the last of them |
 | both | only `steps`, up to `stopAfter`, which must be one of them |
 
-- An unknown step, empty `steps`, a step named twice or a `stopAfter` outside `steps` is 400, and the job stays
-  `Created`. Leaving a step out of `steps` is how a client switches it off - articulation, say.
+- An unknown step, empty `steps`, a step named twice or a `stopAfter` outside `steps` is 400, and no job is
+  created. Leaving a step out of `steps` is how a client switches it off - articulation, say.
+- A job whose worker cannot be invoked is `Failed` at once ("The job could not be started") and the call answers
+  5xx: with no start endpoint it could never leave `Created`. A retry creates a new job.
 - What is run is recorded in `meta.stopAfter` and `meta.steps`, and goes to the worker as `stop_after` and
   `steps`; the worker sets `steps` as the `Enabled` list of the run.
 - SmileInspector still runs an AI step only for a user allowed it, and a run that cannot reach its last step - a
