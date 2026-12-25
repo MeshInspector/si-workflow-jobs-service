@@ -17,6 +17,7 @@ import jakarta.inject.Singleton
 @Singleton
 open class ModelPreparationJobService(
     private val workflowJobService: WorkflowJobService,
+    private val cmsCaseService: CmsCaseService,
     private val serviceTokenIssuer: ServiceTokenIssuer,
     private val userSecurityContext: UserSecurityContext,
     @param:Property(name = "cloud-si.lambda-name") private val functionName: String,
@@ -29,6 +30,8 @@ open class ModelPreparationJobService(
         bearerToken: String,
         request: CreateModelPreparationRequestDto
     ): JobCreatedResponseDto {
+        // The job has no files, so nothing else asks CMS whether the caller may use the case
+        cmsCaseService.caseOf(request.caseCode, bearerToken)
         val job = WorkflowJob.create(
             accountUid = accountUid,
             userUid = userUid,

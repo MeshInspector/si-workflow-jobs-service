@@ -14,6 +14,7 @@ import io.micronaut.http.client.annotation.Client
 import io.micronaut.http.client.exceptions.HttpClientResponseException
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.test.extensions.kotest5.annotation.MicronautTest
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.smileinspector.workflowjobs.auth.apikey.INTERNAL_API_KEY_HEADER
 import io.smileinspector.workflowjobs.auth.permission.Permission
@@ -28,6 +29,7 @@ import io.smileinspector.workflowjobs.mock.TEST_INTERNAL_API_KEY
 import io.smileinspector.workflowjobs.mock.TEST_MODEL_PREPARATION_TOKEN
 import io.smileinspector.workflowjobs.mock.TEST_SERVICE_BEARER
 import io.smileinspector.workflowjobs.mock.TEST_WORKER_TOKEN
+import io.smileinspector.workflowjobs.mock.resetToDefaults
 import io.smileinspector.workflowjobs.model.JobStatus
 import io.smileinspector.workflowjobs.model.META_STEPS
 import io.smileinspector.workflowjobs.model.META_STOP_AFTER
@@ -76,6 +78,16 @@ class ModelPreparationJobsControllerTest(
     init {
         "creates a job of the case alone, with nothing to upload" {
             createJob("MP-CREATE").files shouldBe emptyList()
+        }
+
+        "refuses a job on a case the caller cannot open" {
+            coEvery { cmsApiClient.getCase(any(), "MP-FOREIGN") } returns null
+            try {
+                shouldThrow<HttpClientResponseException> { createJob("MP-FOREIGN") }
+                    .status shouldBe HttpStatus.BAD_REQUEST
+            } finally {
+                cmsApiClient.resetToDefaults()
+            }
         }
 
         "hands the case, the metadata and a worker token with all the caller's permissions to cloud-smileinspector" {
