@@ -14,6 +14,7 @@ import io.micronaut.http.client.annotation.Client
 import io.micronaut.http.client.exceptions.HttpClientResponseException
 import io.micronaut.serde.ObjectMapper
 import io.micronaut.test.extensions.kotest5.annotation.MicronautTest
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.smileinspector.workflowjobs.auth.apikey.INTERNAL_API_KEY_HEADER
 import io.smileinspector.workflowjobs.auth.permission.Permission
@@ -21,15 +22,14 @@ import io.smileinspector.workflowjobs.client.CmsApiClient
 import io.smileinspector.workflowjobs.client.dto.MeteredActionRequestDto
 import io.smileinspector.workflowjobs.dto.JobCallbackDto
 import io.smileinspector.workflowjobs.dto.JobCreatedResponseDto
-import io.smileinspector.workflowjobs.dto.articulation.CreateArticulationRequestDto
-import io.smileinspector.workflowjobs.dto.articulation.ROLE_LOWER
-import io.smileinspector.workflowjobs.dto.articulation.ROLE_UPPER
+import io.smileinspector.workflowjobs.dto.modelpreparation.CreateModelPreparationRequestDto
 import io.smileinspector.workflowjobs.dto.modelpreparation.StartModelPreparationRequestDto
 import io.smileinspector.workflowjobs.mock.TEST_ARTICULATION_TOKEN
 import io.smileinspector.workflowjobs.mock.TEST_INTERNAL_API_KEY
 import io.smileinspector.workflowjobs.mock.TEST_MODEL_PREPARATION_TOKEN
 import io.smileinspector.workflowjobs.mock.TEST_SERVICE_BEARER
 import io.smileinspector.workflowjobs.mock.TEST_WORKER_TOKEN
+import io.smileinspector.workflowjobs.mock.resetToDefaults
 import io.smileinspector.workflowjobs.model.JobStatus
 import io.smileinspector.workflowjobs.model.META_STEPS
 import io.smileinspector.workflowjobs.model.META_STOP_AFTER
@@ -50,17 +50,9 @@ class ModelPreparationJobsControllerTest(
     private val objectMapper: ObjectMapper
 ) : StringSpec() {
 
-    private fun request(caseCode: String) = CreateArticulationRequestDto(
-        caseCode = caseCode,
-        files = listOf(
-            CreateArticulationRequestDto.FileDto(path = "scans/upper.stl", role = ROLE_UPPER),
-            CreateArticulationRequestDto.FileDto(path = "scans/lower.stl", role = ROLE_LOWER)
-        )
-    )
-
     private fun createJob(caseCode: String, token: String = TEST_MODEL_PREPARATION_TOKEN) =
         client.toBlocking().exchange(
-            HttpRequest.POST("/v1/model-preparation", request(caseCode)).bearerAuth(token),
+            HttpRequest.POST("/v1/model-preparation", CreateModelPreparationRequestDto(caseCode)).bearerAuth(token),
             JobCreatedResponseDto::class.java
         ).body()
 
@@ -84,7 +76,21 @@ class ModelPreparationJobsControllerTest(
     }
 
     init {
-        "hands the scans, the metadata and a worker token with all the caller's permissions to cloud-smileinspector" {
+        "creates a job of the case alone, with nothing to upload" {
+            createJob("MP-CREATE").files shouldBe emptyList()
+        }
+
+        "refuses a job on a case the caller cannot open" {
+            coEvery { cmsApiClient.getCase(any(), "MP-FOREIGN") } returns null
+            try {
+                shouldThrow<HttpClientResponseException> { createJob("MP-FOREIGN") }
+                    .status shouldBe HttpStatus.BAD_REQUEST
+            } finally {
+                cmsApiClient.resetToDefaults()
+            }
+        }
+
+        "hands the case, the metadata and a worker token with all the caller's permissions to cloud-smileinspector" {
             val created = createJob("MP-START")
             startJob(created.id, StartModelPreparationRequestDto(mapOf("caseName" to "demo")))
 
@@ -93,9 +99,8 @@ class ModelPreparationJobsControllerTest(
             payload["service_token"] shouldBe TEST_WORKER_TOKEN
             payload["metadata"] shouldBe mapOf("caseName" to "demo")
             payload["stop_after"] shouldBe "MatchTeeth"
-            val inputs = (payload["input_files"] as List<*>).map { it as Map<*, *> }
-            inputs.map { it["role"] to it["path"] } shouldBe
-                listOf(ROLE_UPPER to "scans/upper.stl", ROLE_LOWER to "scans/lower.stl")
+            payload["case_id"] shouldBe "MP-START"
+            payload["input_files"] shouldBe emptyList<Any>()
             coVerify {
                 serviceTokenIssuer.tokenFor(
                     match { it.uid == created.id },

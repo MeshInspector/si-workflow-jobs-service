@@ -3,16 +3,13 @@ package io.smileinspector.workflowjobs.service
 import io.micronaut.context.annotation.Property
 import io.smileinspector.workflowjobs.auth.context.UserSecurityContext
 import io.smileinspector.workflowjobs.dto.JobCreatedResponseDto
-import io.smileinspector.workflowjobs.dto.articulation.CreateArticulationRequestDto
+import io.smileinspector.workflowjobs.dto.modelpreparation.CreateModelPreparationRequestDto
 import io.smileinspector.workflowjobs.dto.modelpreparation.StartModelPreparationRequestDto
-import io.smileinspector.workflowjobs.entity.JobFile
 import io.smileinspector.workflowjobs.entity.WorkflowJob
-import io.smileinspector.workflowjobs.model.JobFileKind
 import io.smileinspector.workflowjobs.model.JobType
 import io.smileinspector.workflowjobs.model.META_STEPS
 import io.smileinspector.workflowjobs.model.META_STOP_AFTER
 import io.smileinspector.workflowjobs.model.WORKER_JOB_TYPE_MODEL_PREPARATION
-import io.smileinspector.workflowjobs.model.WorkerInputFile
 import io.smileinspector.workflowjobs.model.WorkerPayload
 import io.smileinspector.workflowjobs.model.WorkflowStep
 import jakarta.inject.Singleton
@@ -20,6 +17,7 @@ import jakarta.inject.Singleton
 @Singleton
 open class ModelPreparationJobService(
     private val workflowJobService: WorkflowJobService,
+    private val cmsCaseService: CmsCaseService,
     private val serviceTokenIssuer: ServiceTokenIssuer,
     private val userSecurityContext: UserSecurityContext,
     @param:Property(name = "cloud-si.lambda-name") private val functionName: String,
@@ -30,26 +28,17 @@ open class ModelPreparationJobService(
         accountUid: String,
         userUid: String,
         bearerToken: String,
-        request: CreateArticulationRequestDto
+        request: CreateModelPreparationRequestDto
     ): JobCreatedResponseDto {
+        // The job has no files, so nothing else asks CMS whether the caller may use the case
+        cmsCaseService.caseOf(request.caseCode, bearerToken)
         val job = WorkflowJob.create(
             accountUid = accountUid,
             userUid = userUid,
             jobType = JobType.MODEL_PREPARATION,
             referenceId = request.referenceId
         )
-        val files = request.files.map { requested ->
-            JobFile.create(
-                jobUid = job.uid,
-                accountUid = accountUid,
-                kind = JobFileKind.INPUT,
-                path = requested.path ?: workflowJobService.uploadedInputPath(job, requested.name!!),
-                referenceId = requested.referenceId,
-                role = requested.role.lowercase()
-            )
-        }
-
-        return workflowJobService.create(job, request.caseCode, files, bearerToken)
+        return workflowJobService.create(job, request.caseCode, emptyList(), bearerToken)
     }
 
     open suspend fun start(accountUid: String, jobUid: String, request: StartModelPreparationRequestDto) {
@@ -57,9 +46,7 @@ open class ModelPreparationJobService(
         val stopAfter = request.stopAfter ?: steps?.last() ?: WorkflowStep.MatchTeeth
         require(steps == null || stopAfter in steps) { "stopAfter $stopAfter is not one of steps" }
 
-        workflowJobService.startJob(accountUid, jobUid, JobType.MODEL_PREPARATION, request) { job, inputs ->
-            val urls = workflowJobService.inputUrls(job, inputs)
-
+        workflowJobService.startJob(accountUid, jobUid, JobType.MODEL_PREPARATION, request) { job, _ ->
             workflowJobService.lambdaDispatch(
                 functionName = functionName,
                 payload = WorkerPayload(
@@ -68,9 +55,8 @@ open class ModelPreparationJobService(
                     jobType = WORKER_JOB_TYPE_MODEL_PREPARATION,
                     callbackUrl = workflowJobService.callbackUrl(job),
                     outputPresignedUrlsUrl = workflowJobService.outputUrlsEndpoint(job),
-                    inputFiles = inputs.map {
-                        WorkerInputFile(role = it.role, downloadUrl = urls.getValue(it.path), path = it.path)
-                    },
+                    // SmileInspector finds the scans in the case by itself
+                    inputFiles = emptyList(),
                     models = emptyMap(),
                     metadata = request.metadata,
                     // SmileInspector opens its workflow steps by the user's permissions (workflow_*): it gets them all
